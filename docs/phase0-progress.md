@@ -1,68 +1,65 @@
-# Phase 0 Progress
+# Phase 0 進度
 
-Last updated: 2026-07-15
+最後更新：2026-07-15
 
-## Goal
+## 目前狀態
 
-Validate that two Macs can expose a unified, read-only Codex thread index, resume a thread on its owning host, and synchronize global `AGENTS.md` with backups and explicit conflict handling.
+Phase 0 程式實作已完成。本機建置、8 個自動化測試、真實 Codex session 掃描、index refresh、doctor 與 resume dry-run 均已通過；尚待使用者將 binary 安裝到 MacBook 後完成真實雙 Mac 驗收。
 
-## Product invariants
+## 目標
 
-- Never write to Codex's private SQLite database.
-- Treat Codex session JSONL as read-only source data.
-- Keep one active owner for each thread.
-- Back up an `AGENTS.md` destination before replacing it.
-- Refuse automatic overwrite when both sides changed since their common base.
-- Keep transport replaceable because Codex remote-control and app-server interfaces are experimental.
+驗證兩台 Mac 能提供統一、唯讀的 Codex thread 索引，在 thread 的原始裝置恢復工作，並以備份與明確衝突處理同步 global `AGENTS.md`。
 
-## Progress
+## 已完成
 
-- [x] Initialize Git repository.
-- [x] Create buildable SwiftPM CLI and core library.
-- [x] Document Phase 0 scope and invariants.
-- [x] Scan local Codex session metadata.
-- [x] Scan a second Mac over SSH by invoking its installed `sync-codex` scanner.
-- [x] Build and query a unified thread index.
-- [x] Resume a local or remote thread on its owning device.
-- [x] Show `AGENTS.md` status and diff.
-- [x] Push, pull, or sync `AGENTS.md` with timestamped backups.
-- [x] Detect conflicts using a stored common base and attempt a three-way merge.
-- [x] Diagnose Codex, scanner, session storage, version drift, and SSH compatibility.
-- [ ] Complete unit and integration tests.
-- [ ] Validate the two-Mac setup manually.
+- [x] 初始化 Git repository。
+- [x] 建立可建置、可測試的 SwiftPM CLI 與 core library。
+- [x] 掃描本機 Codex session metadata。
+- [x] 透過 SSH 呼叫另一台 Mac 的 scanner。
+- [x] 建立、儲存、搜尋跨裝置 thread index。
+- [x] 依 thread owner 在本機或遠端執行 `codex resume`。
+- [x] 顯示各裝置 `AGENTS.md` hash 與 unified diff。
+- [x] 支援 push、pull、sync 與寫入前備份。
+- [x] 保存 common base 並進行三方合併。
+- [x] 發生重疊衝突時保持兩端不變並產生 conflict preview。
+- [x] 檢查 SSH、Codex、scanner、session storage 與版本 drift。
+- [x] 將 config、index、common base、conflict preview、backup 設為私人權限。
+- [x] 完成 8 個 unit/integration tests。
+- [x] 使用本機真實資料索引 9 個 Codex threads。
 
-## Deferred after Phase 0
+## 尚待驗收
 
-- iPhone-native application and push notifications.
-- Live multi-writer conversation synchronization.
-- Public cloud accounts or hosted relay service.
-- Automatic repository or dirty working-tree transfer.
-- Direct writes or imports into Codex private storage.
+- [ ] 將 release binary 安裝到 MacBook。
+- [ ] 從 Hub Mac 以 non-interactive SSH 執行 MacBook scanner。
+- [ ] 建立包含 Mac mini 與 MacBook 的真實 unified index。
+- [ ] 完成首次 `AGENTS.md` diff 與同步。
+- [ ] 從 Hub 對 MacBook thread 執行一次真實 remote resume。
 
-## Known risks
+以上步驟需要 MacBook 的 SSH hostname、帳號與 binary 路徑，因此保留為操作驗收，不影響 Phase 0 程式完成度。
 
-- Codex session JSONL is not currently treated as a stable public import API.
-- Remote resume requires SSH access and Codex installed on the destination Mac.
-- Project paths may differ across devices; Phase 0 resumes on the owning host to avoid unsafe path guessing.
+## 安全原則
 
-## Current command surface
+- 不寫入 Codex 私有 SQLite。
+- Codex session JSONL 永遠視為唯讀來源。
+- 每個 thread 保留單一 owning host。
+- 替換 `AGENTS.md` 前一定建立 timestamped backup。
+- 沒有 common base 的兩份不同檔案，不允許自動覆蓋。
+- 兩端同時修改時使用三方合併；重疊衝突不寫回任何一端。
+- SSH 使用 `BatchMode=yes`，不在 command line 傳送 AGENTS 內容。
 
-- `sync-codex init`
-- `sync-codex scan`
-- `sync-codex index refresh`
-- `sync-codex threads`
-- `sync-codex agents status`
-- `sync-codex agents diff`
-- `sync-codex agents sync`
-- `sync-codex resume`
-- `sync-codex doctor`
+## 測試結果
 
-## AGENTS.md conflict behavior
+```text
+swift test
+8 tests passed
+```
 
-- Identical files establish or refresh the common base.
-- A missing destination can receive the source without `--force`.
-- Different existing files with no common base require an explicit `--force` choice.
-- If only the source changed after a sync, the destination is updated safely.
-- If only the destination changed, the command refuses to overwrite it and asks the user to reverse direction.
-- If both changed, Git's three-way merge combines non-overlapping edits and writes the merged result to both devices.
-- Overlapping edits leave both files untouched and save a conflict preview under the configured state directory.
+涵蓋 session parsing、configuration round-trip、本機與遠端 resume plan、備份權限、首次同步保護，以及雙端非重疊修改的三方合併。
+
+## 延後到 Phase 1 之後
+
+- iPhone 原生 App 與 push notification。
+- 同一 thread 的多端即時共同寫入。
+- 公開 SaaS 帳號與 hosted relay。
+- Repository 或 dirty working tree 自動移交。
+- 寫入或匯入 Codex 私有 storage。

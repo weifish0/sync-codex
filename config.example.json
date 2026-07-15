@@ -1,0 +1,21 @@
+{
+  "devices": [
+    {
+      "codexExecutable": "/ABSOLUTE/PATH/TO/codex",
+      "codexHome": "~/.codex",
+      "executable": "/Users/YOUR_MINI_USER/bin/sync-codex",
+      "kind": "local",
+      "name": "mac-mini"
+    },
+    {
+      "codexExecutable": "/ABSOLUTE/PATH/TO/codex",
+      "codexHome": "~/.codex",
+      "executable": "/Users/YOUR_BOOK_USER/bin/sync-codex",
+      "host": "YOUR_BOOK_USER@YOUR_MACBOOK.local",
+      "kind": "ssh",
+      "name": "macbook"
+    }
+  ],
+  "schemaVersion": 1,
+  "stateDirectory": ".sync-codex"
+}
