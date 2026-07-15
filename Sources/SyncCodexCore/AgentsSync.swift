@@ -90,13 +90,12 @@ public struct AgentFileStore {
                 ".sync-codex-backups",
                 isDirectory: true
             )
-            try FileManager.default.createDirectory(
-                at: backupDirectory,
-                withIntermediateDirectories: true
-            )
+            try SecureFileSystem.createPrivateDirectory(at: backupDirectory)
             let timestamp = Self.backupTimestamp()
-            let backup = backupDirectory.appendingPathComponent("AGENTS-\(timestamp).md")
+            let suffix = String(UUID().uuidString.prefix(8)).lowercased()
+            let backup = backupDirectory.appendingPathComponent("AGENTS-\(timestamp)-\(suffix).md")
             try FileManager.default.copyItem(at: destination, to: backup)
+            try SecureFileSystem.protectFile(at: backup)
             backupPath = backup.path
         }
 
@@ -241,11 +240,7 @@ public struct AgentSyncService {
             target: targetSnapshot.content
         )
         guard merge.clean else {
-            try FileManager.default.createDirectory(
-                at: pair.conflict.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try Data(merge.content.utf8).write(to: pair.conflict, options: .atomic)
+            try SecureFileSystem.writePrivate(Data(merge.content.utf8), to: pair.conflict)
             throw AgentFileError.mergeConflict(pair.conflict.path)
         }
 
@@ -354,11 +349,7 @@ public struct AgentSyncService {
     }
 
     private func saveBase(_ content: String, urls: (base: URL, conflict: URL)) throws {
-        try FileManager.default.createDirectory(
-            at: urls.base.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try Data(content.utf8).write(to: urls.base, options: .atomic)
+        try SecureFileSystem.writePrivate(Data(content.utf8), to: urls.base)
         try? FileManager.default.removeItem(at: urls.conflict)
     }
 
@@ -445,4 +436,3 @@ public struct AgentSyncService {
         parts.map(ShellEscaping.quote).joined(separator: " ")
     }
 }
-

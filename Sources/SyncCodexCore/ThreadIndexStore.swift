@@ -48,11 +48,7 @@ public struct ThreadIndexStore {
 
     public func save(_ index: ThreadIndex, configuration: SyncCodexConfiguration, baseURL: URL) throws {
         let url = indexURL(configuration: configuration, baseURL: baseURL)
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try Serialization.encoder().encode(index).write(to: url, options: .atomic)
+        try SecureFileSystem.writePrivate(Serialization.encoder().encode(index), to: url)
     }
 
     public func load(configuration: SyncCodexConfiguration, baseURL: URL) throws -> ThreadIndex {
@@ -90,4 +86,3 @@ public struct ThreadIndexStore {
         return records
     }
 }
-

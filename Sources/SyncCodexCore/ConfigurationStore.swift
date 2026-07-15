@@ -30,9 +30,12 @@ public struct ConfigurationStore {
             throw ConfigurationError.alreadyExists(url.path)
         }
 
-        let hostName = Host.current().localizedName?
+        let rawHostName = Host.current().localizedName ?? "local-mac"
+        let hostName = rawHostName
             .lowercased()
-            .replacingOccurrences(of: " ", with: "-") ?? "local-mac"
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: "-")
         let configuration = SyncCodexConfiguration(
             devices: [DeviceConfiguration(name: hostName, kind: .local)]
         )
@@ -58,12 +61,7 @@ public struct ConfigurationStore {
     }
 
     public func write(_ configuration: SyncCodexConfiguration, to url: URL) throws {
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
         let data = try Serialization.encoder().encode(configuration)
-        try data.write(to: url, options: .atomic)
+        try SecureFileSystem.writePrivate(data, to: url)
     }
 }
-

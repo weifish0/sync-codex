@@ -13,6 +13,8 @@ import Testing
     #expect(try String(contentsOf: agents, encoding: .utf8) == "new\n")
     #expect(result.backupPath != nil)
     #expect(try String(contentsOfFile: result.backupPath!, encoding: .utf8) == "old\n")
+    let attributes = try FileManager.default.attributesOfItem(atPath: result.backupPath!)
+    #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
 }
 
 @Test func firstAgentSyncRequiresForceWhenFilesDiffer() throws {
@@ -113,4 +115,3 @@ private func temporaryDirectory() throws -> URL {
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }
-
