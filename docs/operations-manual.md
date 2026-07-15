@@ -23,5 +23,54 @@ The tool reads Codex session JSONL and maintains its own state under `.sync-code
 
 ## Commands
 
-The finalized command reference and two-Mac setup walkthrough will be added as implementation progresses.
+Initialize a local configuration:
 
+```bash
+swift run sync-codex init
+```
+
+Scan only the current Mac without creating an index:
+
+```bash
+swift run sync-codex scan
+swift run sync-codex scan --json
+```
+
+Edit `.sync-codex/config.json` and add the second Mac. The remote Mac must have `sync-codex` available in the non-interactive SSH `PATH`; otherwise set `executable` to its absolute binary path.
+
+```json
+{
+  "devices": [
+    {
+      "codexHome": "~/.codex",
+      "executable": "sync-codex",
+      "kind": "local",
+      "name": "mac-mini"
+    },
+    {
+      "codexHome": "~/.codex",
+      "executable": "/absolute/path/to/sync-codex",
+      "host": "your-user@macbook.local",
+      "kind": "ssh",
+      "name": "macbook"
+    }
+  ],
+  "schemaVersion": 1,
+  "stateDirectory": ".sync-codex"
+}
+```
+
+Refresh and query the unified index:
+
+```bash
+swift run sync-codex index refresh
+swift run sync-codex threads
+swift run sync-codex threads --device macbook
+swift run sync-codex threads --query project-name
+```
+
+SSH runs with `BatchMode=yes`, so configure key authentication before adding the device:
+
+```bash
+ssh your-user@macbook.local true
+```

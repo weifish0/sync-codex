@@ -20,9 +20,9 @@ Validate that two Macs can expose a unified, read-only Codex thread index, resum
 - [x] Initialize Git repository.
 - [x] Create buildable SwiftPM CLI and core library.
 - [x] Document Phase 0 scope and invariants.
-- [ ] Scan local Codex session metadata.
-- [ ] Scan a second Mac over SSH.
-- [ ] Build and query a unified thread index.
+- [x] Scan local Codex session metadata.
+- [x] Scan a second Mac over SSH by invoking its installed `sync-codex` scanner.
+- [x] Build and query a unified thread index.
 - [ ] Resume a local or remote thread.
 - [ ] Show `AGENTS.md` status and diff.
 - [ ] Push and pull `AGENTS.md` with backups.
@@ -44,4 +44,11 @@ Validate that two Macs can expose a unified, read-only Codex thread index, resum
 - Codex session JSONL is not currently treated as a stable public import API.
 - Remote resume requires SSH access and Codex installed on the destination Mac.
 - Project paths may differ across devices; Phase 0 resumes on the owning host to avoid unsafe path guessing.
+
+## Current command surface
+
+- `sync-codex init`
+- `sync-codex scan`
+- `sync-codex index refresh`
+- `sync-codex threads`
 
