@@ -23,15 +23,39 @@ public enum ProcessRunnerError: Error, CustomStringConvertible {
 public struct ProcessRunner {
     public init() {}
 
-    public func run(executable: String, arguments: [String], check: Bool = true) throws -> ProcessResult {
+    public func run(
+        executable: String,
+        arguments: [String],
+        input: Data? = nil,
+        check: Bool = true
+    ) throws -> ProcessResult {
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+        let stdoutURL = temporaryDirectory.appendingPathComponent("stdout")
+        let stderrURL = temporaryDirectory.appendingPathComponent("stderr")
+        let stdinURL = temporaryDirectory.appendingPathComponent("stdin")
+        FileManager.default.createFile(atPath: stdoutURL.path, contents: nil)
+        FileManager.default.createFile(atPath: stderrURL.path, contents: nil)
+        try (input ?? Data()).write(to: stdinURL)
+
+        let stdoutHandle = try FileHandle(forWritingTo: stdoutURL)
+        let stderrHandle = try FileHandle(forWritingTo: stderrURL)
+        let stdinHandle = try FileHandle(forReadingFrom: stdinURL)
+        defer {
+            try? stdoutHandle.close()
+            try? stderrHandle.close()
+            try? stdinHandle.close()
+        }
+
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
-
-        let stdout = Pipe()
-        let stderr = Pipe()
-        process.standardOutput = stdout
-        process.standardError = stderr
+        process.standardInput = stdinHandle
+        process.standardOutput = stdoutHandle
+        process.standardError = stderrHandle
 
         do {
             try process.run()
@@ -39,10 +63,12 @@ public struct ProcessRunner {
             throw ProcessRunnerError.launchFailed(error.localizedDescription)
         }
         process.waitUntilExit()
+        try stdoutHandle.synchronize()
+        try stderrHandle.synchronize()
 
         let result = ProcessResult(
-            stdout: stdout.fileHandleForReading.readDataToEndOfFile(),
-            stderr: stderr.fileHandleForReading.readDataToEndOfFile(),
+            stdout: try Data(contentsOf: stdoutURL),
+            stderr: try Data(contentsOf: stderrURL),
             exitCode: process.terminationStatus
         )
         if check, result.exitCode != 0 {
@@ -60,4 +86,3 @@ enum ShellEscaping {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 }
-

@@ -37,6 +37,8 @@ public enum SyncCodexCommand {
             try index(Array(arguments.dropFirst()))
         case "threads":
             try threads(Array(arguments.dropFirst()))
+        case "agents":
+            try agents(Array(arguments.dropFirst()))
         default:
             throw CommandError.unknownCommand(command)
         }
@@ -117,6 +119,100 @@ public enum SyncCodexCommand {
         }
     }
 
+    private static func agents(_ arguments: [String]) throws {
+        guard let subcommand = arguments.first else {
+            throw CommandError.unknownCommand("agents")
+        }
+        let remaining = Array(arguments.dropFirst())
+        if subcommand == "file" {
+            try agentFile(remaining)
+            return
+        }
+
+        var parser = OptionParser(remaining)
+        let configPath = try parser.value(for: "--config") ?? ConfigurationStore.defaultPath
+        let configURL = URL.expandedFileURL(path: configPath)
+        let configuration = try ConfigurationStore().load(from: configURL)
+        let baseURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        let service = AgentSyncService()
+
+        switch subcommand {
+        case "status":
+            try parser.assertEmpty()
+            let rows = try service.snapshots(configuration: configuration, baseURL: baseURL)
+            for (device, snapshot) in rows {
+                let state = snapshot.exists ? String(snapshot.hash.prefix(12)) : "missing"
+                print("\(device.name)\t\(state)\t\(snapshot.path)")
+            }
+        case "diff":
+            let source = try parser.requiredValue(for: "--from")
+            let target = try parser.requiredValue(for: "--to")
+            try parser.assertEmpty()
+            let output = try service.diff(
+                from: source,
+                to: target,
+                configuration: configuration,
+                baseURL: baseURL
+            )
+            print(output.isEmpty ? "AGENTS.md files are identical." : output, terminator: output.isEmpty ? "\n" : "")
+        case "sync", "push", "pull":
+            let source = try parser.requiredValue(for: "--from")
+            let target = try parser.requiredValue(for: "--to")
+            let force = parser.flag("--force")
+            try parser.assertEmpty()
+            let outcome = try service.sync(
+                from: source,
+                to: target,
+                force: force,
+                configuration: configuration,
+                baseURL: baseURL
+            )
+            print("AGENTS.md \(outcome.kind.rawValue); hash \(outcome.hash.prefix(12)).")
+            for backup in outcome.backups {
+                print("Backup: \(backup)")
+            }
+        default:
+            throw CommandError.unknownCommand("agents \(subcommand)")
+        }
+    }
+
+    private static func agentFile(_ arguments: [String]) throws {
+        guard let operation = arguments.first else {
+            throw CommandError.unknownCommand("agents file")
+        }
+        var parser = OptionParser(Array(arguments.dropFirst()))
+        let codexHome = try parser.value(for: "--codex-home") ?? "~/.codex"
+        let json = parser.flag("--json")
+        let useStdin = parser.flag("--stdin")
+        try parser.assertEmpty()
+        let home = URL.expandedFileURL(path: codexHome)
+        let store = AgentFileStore()
+
+        switch operation {
+        case "read":
+            let snapshot = try store.read(codexHome: home)
+            if json {
+                print(String(data: try Serialization.encoder().encode(snapshot), encoding: .utf8)!)
+            } else {
+                print(snapshot.content, terminator: "")
+            }
+        case "write":
+            guard useStdin else { throw CommandError.unknownOption("agents file write requires --stdin") }
+            let input = FileHandle.standardInput.readDataToEndOfFile()
+            guard let content = String(data: input, encoding: .utf8) else {
+                throw AgentFileError.invalidUTF8("stdin")
+            }
+            let result = try store.write(content, codexHome: home)
+            if json {
+                print(String(data: try Serialization.encoder().encode(result), encoding: .utf8)!)
+            } else {
+                print("Wrote \(result.path)")
+            }
+        default:
+            throw CommandError.unknownCommand("agents file \(operation)")
+        }
+    }
+
     private static func printThreads(_ records: [ThreadRecord]) {
         if records.isEmpty {
             print("No threads found.")
@@ -140,6 +236,9 @@ public enum SyncCodexCommand {
               sync-codex scan [--codex-home PATH] [--device NAME] [--json]
               sync-codex index refresh [--config PATH]
               sync-codex threads [--config PATH] [--query TEXT] [--device NAME] [--json]
+              sync-codex agents status [--config PATH]
+              sync-codex agents diff --from DEVICE --to DEVICE [--config PATH]
+              sync-codex agents sync --from DEVICE --to DEVICE [--force] [--config PATH]
               sync-codex version
             """
         )
@@ -165,6 +264,13 @@ private struct OptionParser {
         return value
     }
 
+    mutating func requiredValue(for option: String) throws -> String {
+        guard let value = try value(for: option) else {
+            throw CommandError.missingOptionValue(option)
+        }
+        return value
+    }
+
     mutating func flag(_ option: String) -> Bool {
         guard let index = arguments.firstIndex(of: option) else { return false }
         arguments.remove(at: index)
@@ -177,4 +283,3 @@ private struct OptionParser {
         }
     }
 }
-

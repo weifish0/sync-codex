@@ -74,3 +74,37 @@ SSH runs with `BatchMode=yes`, so configure key authentication before adding the
 ```bash
 ssh your-user@macbook.local true
 ```
+
+## Synchronize AGENTS.md
+
+Check whether each device has a global `AGENTS.md` and compare content hashes:
+
+```bash
+swift run sync-codex agents status
+```
+
+Review the exact difference before the first synchronization:
+
+```bash
+swift run sync-codex agents diff --from mac-mini --to macbook
+```
+
+If both existing files differ and have never been synchronized, choose the authoritative source explicitly:
+
+```bash
+swift run sync-codex agents sync --from mac-mini --to macbook --force
+```
+
+After the common base is established, `--force` is normally unnecessary:
+
+```bash
+swift run sync-codex agents sync --from mac-mini --to macbook
+```
+
+`agents push` and `agents pull` are aliases for `agents sync`; `--from` and `--to` always define the direction. If both sides changed in separate sections, the tool merges them and converges both devices. Overlapping changes do not overwrite either side; inspect the reported `.conflict.md` file.
+
+Every replaced destination is copied first to:
+
+```text
+~/.codex/.sync-codex-backups/AGENTS-YYYYMMDD-HHMMSS-SSS.md
+```
