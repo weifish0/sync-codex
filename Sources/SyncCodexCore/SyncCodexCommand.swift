@@ -39,6 +39,10 @@ public enum SyncCodexCommand {
             try threads(Array(arguments.dropFirst()))
         case "agents":
             try agents(Array(arguments.dropFirst()))
+        case "resume":
+            try resume(Array(arguments.dropFirst()))
+        case "doctor":
+            try doctor(Array(arguments.dropFirst()))
         default:
             throw CommandError.unknownCommand(command)
         }
@@ -213,6 +217,69 @@ public enum SyncCodexCommand {
         }
     }
 
+    private static func resume(_ arguments: [String]) throws {
+        guard let threadID = arguments.first, !threadID.hasPrefix("-") else {
+            throw CommandError.missingOptionValue("THREAD_ID")
+        }
+        var parser = OptionParser(Array(arguments.dropFirst()))
+        let configPath = try parser.value(for: "--config") ?? ConfigurationStore.defaultPath
+        let prompt = try parser.value(for: "--prompt")
+        let dryRun = parser.flag("--dry-run")
+        try parser.assertEmpty()
+
+        let baseURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        let configuration = try ConfigurationStore().load(
+            from: URL.expandedFileURL(path: configPath)
+        )
+        let index = try ThreadIndexStore().load(configuration: configuration, baseURL: baseURL)
+        let service = ResumeService()
+        let plan = try service.plan(
+            threadID: threadID,
+            prompt: prompt,
+            index: index,
+            configuration: configuration,
+            baseURL: baseURL,
+            validateLocalPath: !dryRun
+        )
+        if dryRun {
+            print(plan.displayCommand)
+        } else {
+            try service.execute(plan)
+        }
+    }
+
+    private static func doctor(_ arguments: [String]) throws {
+        var parser = OptionParser(arguments)
+        let configPath = try parser.value(for: "--config") ?? ConfigurationStore.defaultPath
+        let json = parser.flag("--json")
+        try parser.assertEmpty()
+        let baseURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        let configuration = try ConfigurationStore().load(
+            from: URL.expandedFileURL(path: configPath)
+        )
+        let index = try? ThreadIndexStore().load(configuration: configuration, baseURL: baseURL)
+        let report = DoctorService().diagnose(
+            configuration: configuration,
+            baseURL: baseURL,
+            index: index
+        )
+        if json {
+            print(String(data: try Serialization.encoder().encode(report), encoding: .utf8)!)
+            return
+        }
+        print(report.healthy ? "Overall: healthy" : "Overall: attention required")
+        for device in report.devices {
+            print("\n\(device.device) [\(device.kind.rawValue)]")
+            print("  Reachable: \(device.reachable ? "yes" : "no")")
+            print("  Sessions: \(device.sessionsAvailable ? "yes" : "no")")
+            print("  Codex: \(device.codexVersion ?? "unavailable")")
+            print("  Scanner: \(device.scannerVersion ?? "unavailable")")
+            for issue in device.issues {
+                print("  Issue: \(issue)")
+            }
+        }
+    }
+
     private static func printThreads(_ records: [ThreadRecord]) {
         if records.isEmpty {
             print("No threads found.")
@@ -239,6 +306,8 @@ public enum SyncCodexCommand {
               sync-codex agents status [--config PATH]
               sync-codex agents diff --from DEVICE --to DEVICE [--config PATH]
               sync-codex agents sync --from DEVICE --to DEVICE [--force] [--config PATH]
+              sync-codex resume THREAD_ID [--prompt TEXT] [--dry-run] [--config PATH]
+              sync-codex doctor [--json] [--config PATH]
               sync-codex version
             """
         )

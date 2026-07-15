@@ -79,6 +79,27 @@ public struct ProcessRunner {
         }
         return result
     }
+
+    public func runInteractive(
+        executable: String,
+        arguments: [String],
+        currentDirectory: URL? = nil
+    ) throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        process.currentDirectoryURL = currentDirectory
+        process.standardInput = FileHandle.standardInput
+        process.standardOutput = FileHandle.standardOutput
+        process.standardError = FileHandle.standardError
+        do {
+            try process.run()
+        } catch {
+            throw ProcessRunnerError.launchFailed(error.localizedDescription)
+        }
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
 }
 
 enum ShellEscaping {

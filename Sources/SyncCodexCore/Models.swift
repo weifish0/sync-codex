@@ -11,19 +11,22 @@ public struct DeviceConfiguration: Codable, Equatable, Sendable {
     public var host: String?
     public var codexHome: String
     public var executable: String
+    public var codexExecutable: String?
 
     public init(
         name: String,
         kind: Kind,
         host: String? = nil,
         codexHome: String = "~/.codex",
-        executable: String = "sync-codex"
+        executable: String = "sync-codex",
+        codexExecutable: String? = nil
     ) {
         self.name = name
         self.kind = kind
         self.host = host
         self.codexHome = codexHome
         self.executable = executable
+        self.codexExecutable = codexExecutable
     }
 }
 
@@ -91,4 +94,3 @@ public struct ThreadIndex: Codable, Equatable, Sendable {
         self.threads = threads
     }
 }
-

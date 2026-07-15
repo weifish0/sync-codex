@@ -23,11 +23,11 @@ Validate that two Macs can expose a unified, read-only Codex thread index, resum
 - [x] Scan local Codex session metadata.
 - [x] Scan a second Mac over SSH by invoking its installed `sync-codex` scanner.
 - [x] Build and query a unified thread index.
-- [ ] Resume a local or remote thread.
+- [x] Resume a local or remote thread on its owning device.
 - [x] Show `AGENTS.md` status and diff.
 - [x] Push, pull, or sync `AGENTS.md` with timestamped backups.
 - [x] Detect conflicts using a stored common base and attempt a three-way merge.
-- [ ] Diagnose Codex and SSH compatibility.
+- [x] Diagnose Codex, scanner, session storage, version drift, and SSH compatibility.
 - [ ] Complete unit and integration tests.
 - [ ] Validate the two-Mac setup manually.
 
@@ -54,6 +54,8 @@ Validate that two Macs can expose a unified, read-only Codex thread index, resum
 - `sync-codex agents status`
 - `sync-codex agents diff`
 - `sync-codex agents sync`
+- `sync-codex resume`
+- `sync-codex doctor`
 
 ## AGENTS.md conflict behavior
 
@@ -64,4 +66,3 @@ Validate that two Macs can expose a unified, read-only Codex thread index, resum
 - If only the destination changed, the command refuses to overwrite it and asks the user to reverse direction.
 - If both changed, Git's three-way merge combines non-overlapping edits and writes the merged result to both devices.
 - Overlapping edits leave both files untouched and save a conflict preview under the configured state directory.
-
