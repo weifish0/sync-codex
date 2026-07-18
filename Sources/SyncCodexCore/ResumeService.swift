@@ -30,6 +30,7 @@ public enum ResumeError: Error, CustomStringConvertible {
     case duplicateThread(String)
     case deviceNotFound(String)
     case workingDirectoryMissing(String)
+    case notReady(issues: [String], alternative: ResumeOwningHostAlternative)
     case exited(Int32)
 
     public var description: String {
@@ -41,7 +42,11 @@ public enum ResumeError: Error, CustomStringConvertible {
         case .deviceNotFound(let device):
             return "thread belongs to device '\(device)', which is missing from configuration"
         case .workingDirectoryMissing(let path):
-            return "thread working directory does not exist on its owning Mac: \(path)"
+            return "thread working directory does not exist on its owning Mac: \(path); "
+                + "if the project moved, run 'sync-codex projects relocate --from OLD_PATH --to NEW_PATH'"
+        case .notReady(let issues, let alternative):
+            return "thread is not ready to resume:\n- \(issues.joined(separator: "\n- "))\n"
+                + "Owning host alternative: \(alternative.device) via '\(alternative.command)'"
         case .exited(let status):
             return "Codex resume exited with status \(status)"
         }
@@ -61,6 +66,7 @@ public struct ResumeService {
         index: ThreadIndex,
         configuration: SyncCodexConfiguration,
         baseURL: URL,
+        projectPathMappings: [ProjectPathMapping] = [],
         validateLocalPath: Bool = true
     ) throws -> ResumePlan {
         let matches = index.threads.filter { $0.id == threadID }
@@ -74,7 +80,12 @@ public struct ResumeService {
 
         switch device.kind {
         case .local:
-            let cwd = URL.expandedFileURL(path: thread.cwd, relativeTo: baseURL)
+            let resolvedPath = try ProjectPathMappingStore.resolve(
+                path: thread.cwd,
+                device: device.name,
+                mappings: projectPathMappings
+            )
+            let cwd = URL(fileURLWithPath: resolvedPath)
             if validateLocalPath {
                 var isDirectory: ObjCBool = false
                 guard FileManager.default.fileExists(atPath: cwd.path, isDirectory: &isDirectory), isDirectory.boolValue else {
@@ -96,7 +107,12 @@ public struct ResumeService {
             guard let host = device.host else {
                 throw ConfigurationError.missingSSHHost(device.name)
             }
-            let remoteCommand = "cd \(ShellEscaping.quote(thread.cwd)) && "
+            let resolvedPath = try ProjectPathMappingStore.resolve(
+                path: thread.cwd,
+                device: device.name,
+                mappings: projectPathMappings
+            )
+            let remoteCommand = "cd \(ShellEscaping.quote(resolvedPath)) && "
                 + ([codex] + resumeArguments).map(ShellEscaping.quote).joined(separator: " ")
             return ResumePlan(
                 thread: thread,
@@ -130,4 +146,3 @@ public struct ResumeService {
         return ("/usr/bin/env", [command] + arguments)
     }
 }
-

@@ -1,10 +1,10 @@
 # Phase 0 進度
 
-最後更新：2026-07-15
+最後更新：2026-07-18
 
 ## 目前狀態
 
-Phase 0 程式實作已完成。本機建置、8 個自動化測試、真實 Codex session 掃描、index refresh、doctor 與 resume dry-run 均已通過；尚待使用者將 binary 安裝到 MacBook 後完成真實雙 Mac 驗收。
+Phase 0 程式實作與後續 Project Sync 1A–1D 已完成。本機 debug/release build、69 個自動化測試、真實 Codex incremental/full-text scan、daemon cycle、local dashboard、ntfy 通知、Tailscale capability pairing、AGENTS profiles、index refresh、doctor、resume readiness 與真實 Codex app-server fork 均已通過；尚待使用者將 binary 安裝到 MacBook 後完成真實雙 Mac 驗收。
 
 ## 目標
 
@@ -24,8 +24,11 @@ Phase 0 程式實作已完成。本機建置、8 個自動化測試、真實 Cod
 - [x] 發生重疊衝突時保持兩端不變並產生 conflict preview。
 - [x] 檢查 SSH、Codex、scanner、session storage 與版本 drift。
 - [x] 將 config、index、common base、conflict preview、backup 設為私人權限。
-- [x] 完成 8 個 unit/integration tests。
+- [x] 完成 69 個 unit/integration tests。
 - [x] 使用本機真實資料索引 9 個 Codex threads。
+- [x] 提供具 SHA-256 驗證與原子替換的 install script。
+- [x] 提供 backward-compatible config schema migration 與備份式 upgrade。
+- [x] 產生可攜式 arm64 release archive，包含外層與逐檔 SHA-256、dashboard bundle 及 prebuilt installer。
 
 ## 尚待驗收
 
@@ -51,14 +54,14 @@ Phase 0 程式實作已完成。本機建置、8 個自動化測試、真實 Cod
 
 ```text
 swift test
-8 tests passed
+69 tests passed
 ```
 
-涵蓋 session parsing、configuration round-trip、本機與遠端 resume plan、備份權限、首次同步保護，以及雙端非重疊修改的三方合併。
+涵蓋 session parsing、configuration round-trip、本機與遠端 resume/readiness、備份權限、首次同步保護、雙端非重疊修改的三方合併、Project Doctor、path mapping、safe clone/fast-forward、Git bundle handoff、SSH transport、Codex thread fork、dashboard snapshot/router 與資料最小化、ntfy token/outbox、Tailscale Serve/capability authorization，以及 AGENTS profile/overlay 的 stale-safe local/SSH activation。
 
 ## 延後到 Phase 1 之後
 
-- iPhone 原生 App 與 push notification。
+- 自製 iPhone 原生 App（目前通知由 ntfy iOS client 接收）。
 - 同一 thread 的多端即時共同寫入。
 - 公開 SaaS 帳號與 hosted relay。
 - Repository 或 dirty working tree 自動移交。

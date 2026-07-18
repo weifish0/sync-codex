@@ -100,6 +100,7 @@ public struct AgentFileStore {
         }
 
         try Data(content.utf8).write(to: destination, options: .atomic)
+        try SecureFileSystem.protectFile(at: destination)
         return AgentWriteResult(path: destination.path, backupPath: backupPath)
     }
 
@@ -134,10 +135,19 @@ public struct AgentSyncOutcome: Equatable, Sendable {
 public struct AgentSyncService {
     private let processRunner: ProcessRunner
     private let localStore: AgentFileStore
+    private let sshExecutable: String
+    private let stateLock: HubStateLock
 
-    public init(processRunner: ProcessRunner = ProcessRunner(), localStore: AgentFileStore = AgentFileStore()) {
+    public init(
+        processRunner: ProcessRunner = ProcessRunner(),
+        localStore: AgentFileStore = AgentFileStore(),
+        sshExecutable: String = "/usr/bin/ssh",
+        stateLock: HubStateLock = HubStateLock()
+    ) {
         self.processRunner = processRunner
         self.localStore = localStore
+        self.sshExecutable = sshExecutable
+        self.stateLock = stateLock
     }
 
     public func snapshots(
@@ -168,6 +178,28 @@ public struct AgentSyncService {
     }
 
     public func sync(
+        from sourceName: String,
+        to targetName: String,
+        force: Bool,
+        configuration: SyncCodexConfiguration,
+        baseURL: URL
+    ) throws -> AgentSyncOutcome {
+        try stateLock.withLock(
+            configuration: configuration,
+            baseURL: baseURL,
+            operation: "AGENTS sync"
+        ) {
+            try syncUnlocked(
+                from: sourceName,
+                to: targetName,
+                force: force,
+                configuration: configuration,
+                baseURL: baseURL
+            )
+        }
+    }
+
+    private func syncUnlocked(
         from sourceName: String,
         to targetName: String,
         force: Bool,
@@ -271,7 +303,7 @@ public struct AgentSyncService {
                 "--json",
             ])
             let result = try processRunner.run(
-                executable: "/usr/bin/ssh",
+                executable: sshExecutable,
                 arguments: ["-o", "BatchMode=yes", host, command]
             )
             guard let snapshot = try? Serialization.decoder().decode(
@@ -306,7 +338,7 @@ public struct AgentSyncService {
                 "--stdin", "--json",
             ])
             let result = try processRunner.run(
-                executable: "/usr/bin/ssh",
+                executable: sshExecutable,
                 arguments: ["-o", "BatchMode=yes", host, command],
                 input: Data(content.utf8)
             )

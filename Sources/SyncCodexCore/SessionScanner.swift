@@ -14,6 +14,32 @@ public enum SessionScannerError: Error, CustomStringConvertible {
     }
 }
 
+public struct SessionScanReport: Codable, Equatable, Sendable {
+    public var records: [ThreadRecord]
+    public var parsedFiles: Int
+    public var reusedFiles: Int
+    public var removedFiles: Int
+
+    public init(records: [ThreadRecord], parsedFiles: Int, reusedFiles: Int, removedFiles: Int) {
+        self.records = records
+        self.parsedFiles = parsedFiles
+        self.reusedFiles = reusedFiles
+        self.removedFiles = removedFiles
+    }
+}
+
+private struct SessionScanCache: Codable {
+    var schemaVersion: Int = 1
+    var files: [String: SessionScanCacheEntry] = [:]
+}
+
+private struct SessionScanCacheEntry: Codable {
+    var fileSize: Int
+    var modificationTime: TimeInterval
+    var archived: Bool
+    var record: ThreadRecord?
+}
+
 public struct SessionScanner {
     private let fileManager: FileManager
 
@@ -22,33 +48,86 @@ public struct SessionScanner {
     }
 
     public func scan(codexHome: URL, device: String) throws -> [ThreadRecord] {
+        try scanIncremental(codexHome: codexHome, device: device, cacheURL: nil).records
+    }
+
+    public func scanIncremental(
+        codexHome: URL,
+        device: String,
+        cacheURL: URL?
+    ) throws -> SessionScanReport {
         let sessionsURL = codexHome.appendingPathComponent("sessions", isDirectory: true)
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: sessionsURL.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw SessionScannerError.sessionsDirectoryMissing(sessionsURL.path)
         }
 
-        guard let enumerator = fileManager.enumerator(
-            at: sessionsURL,
-            includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            throw SessionScannerError.sessionsDirectoryMissing(sessionsURL.path)
-        }
-
+        var cache = loadCache(at: cacheURL)
+        let oldPaths = Set(cache.files.keys)
+        var nextFiles: [String: SessionScanCacheEntry] = [:]
         var records: [ThreadRecord] = []
-        for case let fileURL as URL in enumerator where fileURL.pathExtension == "jsonl" {
-            guard let record = try parseSession(fileURL, device: device) else { continue }
-            records.append(record)
-        }
+        var parsedFiles = 0
+        var reusedFiles = 0
+        let archivedURL = codexHome.appendingPathComponent("archived_sessions", isDirectory: true)
+        let roots: [(URL, Bool)] = [(sessionsURL, false)] + (
+            fileManager.fileExists(atPath: archivedURL.path) ? [(archivedURL, true)] : []
+        )
 
-        return records.sorted { lhs, rhs in
+        for (root, archived) in roots {
+            guard let enumerator = fileManager.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey],
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+            for case let fileURL as URL in enumerator where fileURL.pathExtension == "jsonl" {
+                let values = try fileURL.resourceValues(forKeys: [
+                    .contentModificationDateKey, .fileSizeKey, .isRegularFileKey,
+                ])
+                guard values.isRegularFile == true else { continue }
+                let size = values.fileSize ?? -1
+                let modificationTime = values.contentModificationDate?.timeIntervalSince1970 ?? 0
+                let path = fileURL.standardizedFileURL.path
+                var record: ThreadRecord?
+                if let cached = cache.files[path],
+                   cached.fileSize == size,
+                   cached.modificationTime == modificationTime,
+                   cached.archived == archived {
+                    record = cached.record
+                    if record != nil { reusedFiles += 1 }
+                } else {
+                    record = try parseSession(fileURL, device: device, archived: archived)
+                    parsedFiles += 1
+                }
+                if record != nil {
+                    record?.device = device
+                    record?.archived = archived
+                    records.append(record!)
+                }
+                nextFiles[path] = SessionScanCacheEntry(
+                    fileSize: size,
+                    modificationTime: modificationTime,
+                    archived: archived,
+                    record: record
+                )
+            }
+        }
+        cache.files = nextFiles
+        if let cacheURL {
+            try SecureFileSystem.writePrivate(Serialization.encoder().encode(cache), to: cacheURL)
+        }
+        let sorted = records.sorted { lhs, rhs in
             if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
             return lhs.id < rhs.id
         }
+        return SessionScanReport(
+            records: sorted,
+            parsedFiles: parsedFiles,
+            reusedFiles: reusedFiles,
+            removedFiles: oldPaths.subtracting(nextFiles.keys).count
+        )
     }
 
-    private func parseSession(_ url: URL, device: String) throws -> ThreadRecord? {
+    private func parseSession(_ url: URL, device: String, archived: Bool) throws -> ThreadRecord? {
         guard let handle = try? FileHandle(forReadingFrom: url) else {
             throw SessionScannerError.unreadableSession(url.path)
         }
@@ -96,8 +175,21 @@ public struct SessionScanner {
             sourceFile: url.path,
             codexVersion: metadata["cli_version"] as? String,
             source: metadata["source"] as? String,
-            gitBranch: git?["branch"] as? String
+            gitBranch: git?["branch"] as? String,
+            gitCommit: (git?["commit_hash"] as? String) ?? (git?["commit"] as? String),
+            gitRepositoryURL: (git?["repository_url"] as? String) ?? (git?["remote_url"] as? String),
+            archived: archived
         )
+    }
+
+    private func loadCache(at url: URL?) -> SessionScanCache {
+        guard let url,
+              let data = try? Data(contentsOf: url),
+              let cache = try? Serialization.decoder().decode(SessionScanCache.self, from: data),
+              cache.schemaVersion == 1 else {
+            return SessionScanCache()
+        }
+        return cache
     }
 
     private func inspectLine(
@@ -135,4 +227,3 @@ public struct SessionScanner {
         return String(singleLine.prefix(limit - 1)) + "…"
     }
 }
-

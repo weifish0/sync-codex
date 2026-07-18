@@ -9,6 +9,7 @@ public struct ProcessResult: Sendable {
 public enum ProcessRunnerError: Error, CustomStringConvertible {
     case launchFailed(String)
     case commandFailed(String, Int32, String)
+    case timedOut(String, TimeInterval)
 
     public var description: String {
         switch self {
@@ -16,6 +17,8 @@ public enum ProcessRunnerError: Error, CustomStringConvertible {
             return "failed to launch process: \(message)"
         case .commandFailed(let command, let code, let stderr):
             return "command failed (\(code)): \(command)\(stderr.isEmpty ? "" : "\n\(stderr)")"
+        case .timedOut(let command, let seconds):
+            return "command timed out after \(seconds) second(s): \(command)"
         }
     }
 }
@@ -27,7 +30,8 @@ public struct ProcessRunner {
         executable: String,
         arguments: [String],
         input: Data? = nil,
-        check: Bool = true
+        check: Bool = true,
+        timeout: TimeInterval? = nil
     ) throws -> ProcessResult {
         let temporaryDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -62,7 +66,20 @@ public struct ProcessRunner {
         } catch {
             throw ProcessRunnerError.launchFailed(error.localizedDescription)
         }
-        process.waitUntilExit()
+        if let timeout {
+            let deadline = Date().addingTimeInterval(timeout)
+            while process.isRunning, Date() < deadline {
+                Thread.sleep(forTimeInterval: min(0.025, max(0.001, timeout / 10)))
+            }
+            if process.isRunning {
+                process.terminate()
+                process.waitUntilExit()
+                let command = ([executable] + arguments).joined(separator: " ")
+                throw ProcessRunnerError.timedOut(command, timeout)
+            }
+        } else {
+            process.waitUntilExit()
+        }
         try stdoutHandle.synchronize()
         try stderrHandle.synchronize()
 

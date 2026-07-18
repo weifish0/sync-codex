@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#ffffff">
+  <title>sync-codex</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <svg class="symbol-sheet" aria-hidden="true">
+    <symbol id="icon-overview" viewBox="0 0 24 24"><path d="M3 10.8 12 3l9 7.8M5.5 9v11h13V9M9.5 20v-6h5v6"/></symbol>
+    <symbol id="icon-threads" viewBox="0 0 24 24"><path d="M20 15a4 4 0 0 1-4 4H9l-5 2 1.6-4A7 7 0 1 1 20 15Z"/></symbol>
+    <symbol id="icon-projects" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2h9v11h-17zM3.5 6.5v-2h6l2 2"/></symbol>
+    <symbol id="icon-handoffs" viewBox="0 0 24 24"><path d="M4 8h14m0 0-3-3m3 3-3 3M20 16H6m0 0 3-3m-3 3 3 3"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M18.4 9A7 7 0 0 0 6.2 6.2L4 9m16 6-2.2 2.8A7 7 0 0 1 5.6 15"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="icon-inbox" viewBox="0 0 24 24"><path d="M5 4h14l2 8v8H3v-8zM3 13h5l1.5 3h5l1.5-3h5"/></symbol>
+    <symbol id="icon-device" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M8 21h8m-4-4v4"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <a class="wordmark" href="#overview">sync-codex</a>
+      <nav class="desktop-nav">
+        <a class="nav-item is-selected" href="#overview"><svg><use href="#icon-overview"/></svg><span>Overview</span></a>
+        <a class="nav-item" href="#threads"><svg><use href="#icon-threads"/></svg><span>Threads</span></a>
+        <a class="nav-item" href="#projects"><svg><use href="#icon-projects"/></svg><span>Projects</span></a>
+        <a class="nav-item" href="#handoffs"><svg><use href="#icon-handoffs"/></svg><span>Handoffs</span></a>
+      </nav>
+      <div class="local-note"><svg><use href="#icon-device"/></svg><span>Local only · 127.0.0.1</span></div>
+    </aside>
+
+    <main id="overview" class="main-content">
+      <header class="topbar">
+        <a class="mobile-wordmark" href="#overview">sync-codex</a>
+        <div class="title-group">
+          <h1>Overview</h1>
+        </div>
+        <div class="refresh-group">
+          <span id="indexed-time" class="indexed-time">Loading index…</span>
+          <button id="refresh-button" class="refresh-button" type="button">
+            <svg aria-hidden="true"><use href="#icon-refresh"/></svg>
+            <span class="refresh-label">Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <form id="search-form" class="search-form" role="search">
+        <svg aria-hidden="true"><use href="#icon-search"/></svg>
+        <label class="sr-only" for="search-input">Search thread conversations</label>
+        <input id="search-input" name="q" type="search" autocomplete="off" placeholder="Search thread conversations">
+        <button class="search-submit" type="submit">Search</button>
+      </form>
+
+      <section id="search-results" class="search-results" aria-live="polite" hidden>
+        <div class="section-heading search-heading">
+          <h2>Search results</h2>
+          <button id="close-search" class="text-button" type="button">Clear</button>
+        </div>
+        <div id="search-result-list" class="search-result-list"></div>
+      </section>
+
+      <section class="health-band" aria-labelledby="health-title">
+        <div id="health-icon" class="health-icon"><svg aria-hidden="true"><use href="#icon-check"/></svg></div>
+        <div class="health-copy">
+          <h2 id="health-title">Loading hub status…</h2>
+          <p id="health-summary">Reading the local index.</p>
+        </div>
+        <div id="device-track" class="device-track" aria-label="Device status"></div>
+        <div id="issue-summary" class="issue-summary"><span class="status-dot"></span><span>Checking</span></div>
+      </section>
+
+      <section id="threads" class="content-section threads-section" aria-labelledby="threads-title">
+        <div class="section-heading">
+          <h2 id="threads-title">Recent threads</h2>
+          <span id="thread-count" class="section-meta"></span>
+        </div>
+        <div class="thread-table" role="table" aria-label="Recent threads">
+          <div class="thread-table-header" role="row">
+            <span role="columnheader">Thread</span><span role="columnheader">Project</span><span role="columnheader">Updated</span><span></span>
+          </div>
+          <div id="thread-list" role="rowgroup"></div>
+        </div>
+      </section>
+
+      <div class="lower-grid">
+        <section id="projects" class="content-section projects-section" aria-labelledby="projects-title">
+          <div class="section-heading">
+            <h2 id="projects-title">Projects</h2>
+            <span id="project-count" class="section-meta"></span>
+          </div>
+          <div id="project-list" class="project-list"></div>
+        </section>
+
+        <section id="handoffs" class="content-section handoffs-section" aria-labelledby="handoffs-title">
+          <div class="section-heading">
+            <h2 id="handoffs-title">Recent handoffs</h2>
+          </div>
+          <div id="handoff-list" class="handoff-list"></div>
+        </section>
+      </div>
+
+      <div class="mobile-local-note"><svg><use href="#icon-device"/></svg><span>Local only · 127.0.0.1</span></div>
+    </main>
+  </div>
+
+  <nav class="mobile-nav" aria-label="Primary navigation">
+    <a class="mobile-nav-item is-selected" href="#overview"><svg><use href="#icon-overview"/></svg><span>Overview</span></a>
+    <a class="mobile-nav-item" href="#threads"><svg><use href="#icon-threads"/></svg><span>Threads</span></a>
+    <a class="mobile-nav-item" href="#projects"><svg><use href="#icon-projects"/></svg><span>Projects</span></a>
+    <a class="mobile-nav-item" href="#handoffs"><svg><use href="#icon-handoffs"/></svg><span>Handoffs</span></a>
+  </nav>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

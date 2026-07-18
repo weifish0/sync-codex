@@ -12,7 +12,10 @@ let package = Package(
         .library(name: "SyncCodexCore", targets: ["SyncCodexCore"]),
     ],
     targets: [
-        .target(name: "SyncCodexCore"),
+        .target(
+            name: "SyncCodexCore",
+            resources: [.process("Resources")]
+        ),
         .executableTarget(
             name: "SyncCodexCLI",
             dependencies: ["SyncCodexCore"]
@@ -23,4 +26,3 @@ let package = Package(
         ),
     ]
 )
-

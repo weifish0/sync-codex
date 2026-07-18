@@ -27,13 +27,21 @@ import Testing
     let configuration = SyncCodexConfiguration(devices: [
         DeviceConfiguration(name: "book", kind: .ssh, host: "test@book.local"),
     ])
+    let mappings = [
+        ProjectPathMapping(
+            device: "book",
+            sourcePath: "/Users/test/Project With Space",
+            destinationPath: "/Volumes/Work/Renamed Project"
+        ),
+    ]
 
     let plan = try ResumeService().plan(
         threadID: thread.id,
         prompt: nil,
         index: ThreadIndex(threads: [thread]),
         configuration: configuration,
-        baseURL: FileManager.default.temporaryDirectory
+        baseURL: FileManager.default.temporaryDirectory,
+        projectPathMappings: mappings
     )
 
     #expect(plan.executable == "/usr/bin/ssh")
@@ -41,6 +49,39 @@ import Testing
     #expect(plan.arguments.contains("test@book.local"))
     #expect(plan.arguments.last?.contains("codex") == true)
     #expect(plan.arguments.last?.contains("thread-1") == true)
+    #expect(plan.arguments.last?.contains("/Volumes/Work/Renamed Project") == true)
+    #expect(plan.arguments.last?.contains("/Users/test/Project With Space") == false)
+}
+
+@Test func localResumePlanUsesRelocatedProjectDirectory() throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let destination = root.appendingPathComponent("Renamed Project", isDirectory: true)
+    try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let thread = testThread(device: "mini", cwd: "/missing/Original Project")
+    let configuration = SyncCodexConfiguration(devices: [
+        DeviceConfiguration(name: "mini", kind: .local),
+    ])
+    let mappings = [
+        ProjectPathMapping(
+            device: "mini",
+            sourcePath: "/missing/Original Project",
+            destinationPath: destination.path
+        ),
+    ]
+
+    let plan = try ResumeService().plan(
+        threadID: thread.id,
+        prompt: nil,
+        index: ThreadIndex(threads: [thread]),
+        configuration: configuration,
+        baseURL: root,
+        projectPathMappings: mappings
+    )
+
+    #expect(plan.currentDirectory == destination)
+    #expect(plan.displayCommand.contains(destination.path))
 }
 
 private func testThread(device: String, cwd: String) -> ThreadRecord {
@@ -54,4 +95,3 @@ private func testThread(device: String, cwd: String) -> ThreadRecord {
         sourceFile: "/tmp/session.jsonl"
     )
 }
-

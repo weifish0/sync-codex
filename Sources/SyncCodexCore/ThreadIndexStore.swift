@@ -14,24 +14,105 @@ public enum ThreadIndexError: Error, CustomStringConvertible {
     }
 }
 
+public struct ThreadIndexRefreshIssue: Codable, Equatable, Sendable {
+    public var device: String
+    public var message: String
+    public var preservedThreads: Int
+
+    public init(device: String, message: String, preservedThreads: Int) {
+        self.device = device
+        self.message = message
+        self.preservedThreads = preservedThreads
+    }
+}
+
+public struct ThreadIndexRefreshReport: Codable, Equatable, Sendable {
+    public var index: ThreadIndex
+    public var refreshedDevices: [String]
+    public var issues: [ThreadIndexRefreshIssue]
+
+    public init(index: ThreadIndex, refreshedDevices: [String], issues: [ThreadIndexRefreshIssue]) {
+        self.index = index
+        self.refreshedDevices = refreshedDevices
+        self.issues = issues
+    }
+}
+
 public struct ThreadIndexStore {
     private let scanner: SessionScanner
     private let processRunner: ProcessRunner
+    private let sshExecutable: String
+    private let stateLock: HubStateLock
 
-    public init(scanner: SessionScanner = SessionScanner(), processRunner: ProcessRunner = ProcessRunner()) {
+    public init(
+        scanner: SessionScanner = SessionScanner(),
+        processRunner: ProcessRunner = ProcessRunner(),
+        sshExecutable: String = "/usr/bin/ssh",
+        stateLock: HubStateLock = HubStateLock()
+    ) {
         self.scanner = scanner
         self.processRunner = processRunner
+        self.sshExecutable = sshExecutable
+        self.stateLock = stateLock
     }
 
-    public func refresh(configuration: SyncCodexConfiguration, baseURL: URL) throws -> ThreadIndex {
+    public func refresh(
+        configuration: SyncCodexConfiguration,
+        baseURL: URL,
+        timeout: TimeInterval = 15
+    ) throws -> ThreadIndex {
+        try refreshReport(configuration: configuration, baseURL: baseURL, timeout: timeout).index
+    }
+
+    public func refreshReport(
+        configuration: SyncCodexConfiguration,
+        baseURL: URL,
+        timeout: TimeInterval = 15
+    ) throws -> ThreadIndexRefreshReport {
+        try stateLock.withLock(
+            configuration: configuration,
+            baseURL: baseURL,
+            operation: "index refresh"
+        ) {
+            try refreshUnlocked(configuration: configuration, baseURL: baseURL, timeout: timeout)
+        }
+    }
+
+    private func refreshUnlocked(
+        configuration: SyncCodexConfiguration,
+        baseURL: URL,
+        timeout: TimeInterval
+    ) throws -> ThreadIndexRefreshReport {
+        let previous = try? load(configuration: configuration, baseURL: baseURL)
         var threads: [ThreadRecord] = []
+        var refreshedDevices: [String] = []
+        var issues: [ThreadIndexRefreshIssue] = []
         for device in configuration.devices {
-            switch device.kind {
-            case .local:
-                let home = URL.expandedFileURL(path: device.codexHome, relativeTo: baseURL)
-                threads.append(contentsOf: try scanner.scan(codexHome: home, device: device.name))
-            case .ssh:
-                threads.append(contentsOf: try scanRemote(device))
+            do {
+                switch device.kind {
+                case .local:
+                    let home = URL.expandedFileURL(path: device.codexHome, relativeTo: baseURL)
+                    threads.append(contentsOf: try scanner.scanIncremental(
+                        codexHome: home,
+                        device: device.name,
+                        cacheURL: scanCacheURL(
+                            device: device.name,
+                            configuration: configuration,
+                            baseURL: baseURL
+                        )
+                    ).records)
+                case .ssh:
+                    threads.append(contentsOf: try scanRemote(device, timeout: timeout))
+                }
+                refreshedDevices.append(device.name)
+            } catch {
+                let preserved = previous?.threads.filter { $0.device == device.name } ?? []
+                threads.append(contentsOf: preserved)
+                issues.append(ThreadIndexRefreshIssue(
+                    device: device.name,
+                    message: String(describing: error),
+                    preservedThreads: preserved.count
+                ))
             }
         }
 
@@ -43,7 +124,11 @@ public struct ThreadIndexStore {
             }
         )
         try save(index, configuration: configuration, baseURL: baseURL)
-        return index
+        return ThreadIndexRefreshReport(
+            index: index,
+            refreshedDevices: refreshedDevices,
+            issues: issues
+        )
     }
 
     public func save(_ index: ThreadIndex, configuration: SyncCodexConfiguration, baseURL: URL) throws {
@@ -64,7 +149,7 @@ public struct ThreadIndexStore {
             .appendingPathComponent("index.json")
     }
 
-    private func scanRemote(_ device: DeviceConfiguration) throws -> [ThreadRecord] {
+    private func scanRemote(_ device: DeviceConfiguration, timeout: TimeInterval) throws -> [ThreadRecord] {
         guard let host = device.host else {
             throw ConfigurationError.missingSSHHost(device.name)
         }
@@ -74,15 +159,37 @@ public struct ThreadIndexStore {
             "--json",
             "--codex-home", device.codexHome,
             "--device", device.name,
+            "--cache", remoteCachePath(device.codexHome),
         ]
         let remoteCommand = parts.map(ShellEscaping.quote).joined(separator: " ")
         let result = try processRunner.run(
-            executable: "/usr/bin/ssh",
-            arguments: ["-o", "BatchMode=yes", host, remoteCommand]
+            executable: sshExecutable,
+            arguments: ["-o", "BatchMode=yes", host, remoteCommand],
+            timeout: timeout
         )
-        guard let records = try? Serialization.decoder().decode([ThreadRecord].self, from: result.stdout) else {
+        guard var records = try? Serialization.decoder().decode([ThreadRecord].self, from: result.stdout) else {
             throw ThreadIndexError.invalidRemoteOutput(device.name)
         }
+        for index in records.indices { records[index].device = device.name }
         return records
+    }
+
+    private func scanCacheURL(
+        device: String,
+        configuration: SyncCodexConfiguration,
+        baseURL: URL
+    ) -> URL {
+        let safeName = device.map { character in
+            character.isLetter || character.isNumber || character == "-" || character == "_"
+                ? character : "_"
+        }
+        return URL.expandedFileURL(path: configuration.stateDirectory, relativeTo: baseURL)
+            .appendingPathComponent("scan-cache", isDirectory: true)
+            .appendingPathComponent("\(String(safeName)).json")
+    }
+
+    private func remoteCachePath(_ codexHome: String) -> String {
+        let base = codexHome.hasSuffix("/") ? String(codexHome.dropLast()) : codexHome
+        return "\(base)/.sync-codex/scan-cache.json"
     }
 }

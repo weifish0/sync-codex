@@ -5,7 +5,8 @@
       "codexHome": "~/.codex",
       "executable": "/Users/YOUR_MINI_USER/bin/sync-codex",
       "kind": "local",
-      "name": "mac-mini"
+      "name": "mac-mini",
+      "projectRoots": ["~/Developer"]
     },
     {
       "codexExecutable": "/ABSOLUTE/PATH/TO/codex",
@@ -13,9 +14,10 @@
       "executable": "/Users/YOUR_BOOK_USER/bin/sync-codex",
       "host": "YOUR_BOOK_USER@YOUR_MACBOOK.local",
       "kind": "ssh",
-      "name": "macbook"
+      "name": "macbook",
+      "projectRoots": ["~/Developer"]
     }
   ],
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "stateDirectory": ".sync-codex"
 }

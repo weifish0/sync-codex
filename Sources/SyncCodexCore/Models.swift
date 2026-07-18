@@ -12,6 +12,7 @@ public struct DeviceConfiguration: Codable, Equatable, Sendable {
     public var codexHome: String
     public var executable: String
     public var codexExecutable: String?
+    public var projectRoots: [String]?
 
     public init(
         name: String,
@@ -19,7 +20,8 @@ public struct DeviceConfiguration: Codable, Equatable, Sendable {
         host: String? = nil,
         codexHome: String = "~/.codex",
         executable: String = "sync-codex",
-        codexExecutable: String? = nil
+        codexExecutable: String? = nil,
+        projectRoots: [String]? = nil
     ) {
         self.name = name
         self.kind = kind
@@ -27,6 +29,7 @@ public struct DeviceConfiguration: Codable, Equatable, Sendable {
         self.codexHome = codexHome
         self.executable = executable
         self.codexExecutable = codexExecutable
+        self.projectRoots = projectRoots
     }
 }
 
@@ -36,7 +39,7 @@ public struct SyncCodexConfiguration: Codable, Equatable, Sendable {
     public var devices: [DeviceConfiguration]
 
     public init(
-        schemaVersion: Int = 1,
+        schemaVersion: Int = ConfigurationStore.currentSchemaVersion,
         stateDirectory: String = ".sync-codex",
         devices: [DeviceConfiguration]
     ) {
@@ -57,6 +60,9 @@ public struct ThreadRecord: Codable, Equatable, Sendable, Identifiable {
     public var codexVersion: String?
     public var source: String?
     public var gitBranch: String?
+    public var gitCommit: String?
+    public var gitRepositoryURL: String?
+    public var archived: Bool?
 
     public init(
         id: String,
@@ -68,7 +74,10 @@ public struct ThreadRecord: Codable, Equatable, Sendable, Identifiable {
         sourceFile: String,
         codexVersion: String? = nil,
         source: String? = nil,
-        gitBranch: String? = nil
+        gitBranch: String? = nil,
+        gitCommit: String? = nil,
+        gitRepositoryURL: String? = nil,
+        archived: Bool = false
     ) {
         self.id = id
         self.device = device
@@ -80,7 +89,12 @@ public struct ThreadRecord: Codable, Equatable, Sendable, Identifiable {
         self.codexVersion = codexVersion
         self.source = source
         self.gitBranch = gitBranch
+        self.gitCommit = gitCommit
+        self.gitRepositoryURL = gitRepositoryURL
+        self.archived = archived
     }
+
+    public var isArchived: Bool { archived == true }
 }
 
 public struct ThreadIndex: Codable, Equatable, Sendable {

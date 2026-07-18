@@ -15,6 +15,8 @@ import Testing
     #expect(try String(contentsOfFile: result.backupPath!, encoding: .utf8) == "old\n")
     let attributes = try FileManager.default.attributesOfItem(atPath: result.backupPath!)
     #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+    let destinationAttributes = try FileManager.default.attributesOfItem(atPath: agents.path)
+    #expect((destinationAttributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
 }
 
 @Test func firstAgentSyncRequiresForceWhenFilesDiffer() throws {
@@ -68,6 +70,58 @@ import Testing
     #expect(try fixture.contents(device: "mini") == fixture.contents(device: "book"))
     #expect(try fixture.contents(device: "mini").contains("# Mini Rules"))
     #expect(try fixture.contents(device: "mini").contains("# Book Rules"))
+}
+
+@Test func remoteAgentReadAndWriteUseReplaceableSSHTransportAndStdin() throws {
+    let root = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let snapshotFile = root.appendingPathComponent("snapshot.json")
+    let resultFile = root.appendingPathComponent("result.json")
+    let receivedFile = root.appendingPathComponent("received.md")
+    let argumentsFile = root.appendingPathComponent("arguments.txt")
+    let snapshot = AgentFileSnapshot(
+        exists: true,
+        content: "# Remote rules\n",
+        path: "/Users/book/.codex/AGENTS.md"
+    )
+    let writeResult = AgentWriteResult(
+        path: snapshot.path,
+        backupPath: "/Users/book/.codex/.sync-codex-backups/AGENTS-test.md"
+    )
+    try Serialization.encoder().encode(snapshot).write(to: snapshotFile)
+    try Serialization.encoder().encode(writeResult).write(to: resultFile)
+    let fakeSSH = root.appendingPathComponent("fake-ssh")
+    let script = """
+        #!/bin/sh
+        /usr/bin/printf '%s\n' "$*" >> '\(argumentsFile.path)'
+        case "$*" in
+          *read*) /bin/cat '\(snapshotFile.path)' ;;
+          *write*)
+            /bin/cat > '\(receivedFile.path)'
+            /bin/cat '\(resultFile.path)'
+            ;;
+          *) exit 2 ;;
+        esac
+        """
+    try Data((script + "\n").utf8).write(to: fakeSSH)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeSSH.path)
+    let device = DeviceConfiguration(
+        name: "book",
+        kind: .ssh,
+        host: "book.example",
+        codexHome: "/Users/book/Codex Home",
+        executable: "/Users/book/bin/sync-codex"
+    )
+    let service = AgentSyncService(sshExecutable: fakeSSH.path)
+    #expect(try service.read(device: device, baseURL: root) == snapshot)
+    let content = "# Updated\n\n- sent only through stdin\n"
+    #expect(try service.write(content, device: device, baseURL: root) == writeResult)
+    #expect(try String(contentsOf: receivedFile, encoding: .utf8) == content)
+    let arguments = try String(contentsOf: argumentsFile, encoding: .utf8)
+    #expect(arguments.contains("-o BatchMode=yes book.example"))
+    #expect(arguments.contains("agents"))
+    #expect(arguments.contains("--stdin"))
+    #expect(!arguments.contains(content))
 }
 
 private final class SyncFixture {
